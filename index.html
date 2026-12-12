@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f3ed">
+  <title>解凍数自動計算</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="calculator.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="app">
+    <header class="page-header">
+      <p class="eyebrow">店舗オペレーション</p>
+      <h1>解凍数自動計算</h1>
+      <p class="intro">使う日の必要数と持ち越し数から、解凍する箱数と期限を計算します。</p>
+    </header>
+
+    <section class="panel" aria-labelledby="schedule-heading">
+      <h2 id="schedule-heading">日程・営業区分</h2>
+      <div class="date-grid">
+        <label class="field">
+          <span>解凍開始日時 <span class="required">必須</span></span>
+          <input id="start-datetime" type="datetime-local" required>
+        </label>
+        <label class="field">
+          <span>使う日 <span class="required">必須</span></span>
+          <input id="use-date" type="date" required>
+        </label>
+      </div>
+      <div class="day-type-row">
+        <p class="day-type" id="day-type-label" aria-live="polite"></p>
+        <label class="toggle">
+          <input id="holiday-toggle" type="checkbox">
+          <span class="switch" aria-hidden="true"></span>
+          <span>祝日として扱う</span>
+        </label>
+      </div>
+      <p class="hint">土日は使う日から自動判定します。祝日の場合は切り替えてください。</p>
+    </section>
+
+    <section class="panel carryover-panel" aria-labelledby="carryover-heading">
+      <div class="section-heading">
+        <div>
+          <h2 id="carryover-heading">持ち越し数</h2>
+          <p class="hint">使う日に使用できる数を入力。今日で期限切れの分は含めません。</p>
+        </div>
+        <span class="required">全商品必須</span>
+      </div>
+      <div id="carryover-list" class="carryover-list"></div>
+    </section>
+
+    <section class="results-section" aria-labelledby="results-heading">
+      <div class="section-heading">
+        <h2 id="results-heading">計算結果</h2>
+        <span class="timezone-note">日時は日本時間</span>
+      </div>
+      <p id="results-placeholder" class="placeholder" aria-live="polite">
+        持ち越し数をすべて入力すると結果が表示されます。
+      </p>
+      <p id="table-scroll-hint" class="table-scroll-hint" hidden>表は横にスクロールできます。</p>
+      <div id="results-list" class="results-table-wrap" aria-live="polite"></div>
+    </section>
+
+    <details class="panel settings-panel">
+      <summary>商品設定を変更</summary>
+      <p class="hint settings-hint">変更内容はこのブラウザに保存されます。個数・時間は1以上の整数で入力してください。</p>
+      <p id="settings-status" class="status" role="status"></p>
+      <div id="settings-list" class="settings-list"></div>
+    </details>
+
+    <footer>営業時間 6:00〜23:00 ・ 解凍後の使用期限は営業時間に合わせて前倒し</footer>
+  </main>
+</body>
+</html>
