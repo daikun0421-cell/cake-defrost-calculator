@@ -15,7 +15,7 @@
   const startInput = $("#start-datetime");
   const useDateInput = $("#use-date");
   const holidayToggle = $("#holiday-toggle");
-  const carryoverList = $("#carryover-list");
+  const inventoryList = $("#carryover-list");
   const resultsList = $("#results-list");
   const resultsPlaceholder = $("#results-placeholder");
   const tableScrollHint = $("#table-scroll-hint");
@@ -51,14 +51,24 @@
   }
 
   function renderInputs() {
-    carryoverList.innerHTML = products.map((product) => `
-      <label class="carryover-row">
+    inventoryList.innerHTML = products.map((product) => `
+      <div class="inventory-row">
         <span class="carryover-name" data-carryover-name="${product.id}">${escapeHtml(product.name)}</span>
-        <span>
-          <input type="number" min="0" step="1" inputmode="numeric" placeholder="未入力" aria-label="${escapeHtml(product.name)}の持ち越し数" data-carryover="${product.id}">
-          <span class="unit">個</span>
-        </span>
-      </label>
+        <label class="inventory-field">
+          <span>ショーケース</span>
+          <span class="inventory-input">
+            <input type="number" min="0" step="1" inputmode="numeric" placeholder="未入力" aria-label="${escapeHtml(product.name)}のショーケース内の個数" data-showcase="${product.id}">
+            <span class="unit">個</span>
+          </span>
+        </label>
+        <label class="inventory-field">
+          <span>解凍済み</span>
+          <span class="inventory-input">
+            <input type="number" min="0" step="1" inputmode="numeric" placeholder="未入力" aria-label="${escapeHtml(product.name)}の解凍済み箱数" data-thawed-boxes="${product.id}">
+            <span class="unit">箱</span>
+          </span>
+        </label>
+      </div>
     `).join("");
     settingsList.innerHTML = products.map((product) => `
       <section class="setting-card" aria-label="${escapeHtml(product.name)}の商品設定">
@@ -119,22 +129,37 @@
     return new Intl.NumberFormat("ja-JP").format(value);
   }
 
+  function formatDisplayDateTime(timestamp) {
+    const date = new Date(timestamp + 9 * 60 * 60 * 1000);
+    return `${date.getUTCMonth() + 1}月${date.getUTCDate()}日 ${date.getUTCHours()}時`;
+  }
+
   function renderResults() {
     updateDayTypeLabel();
     const startTimestamp = CakeCalculator.parseJstDateTime(startInput.value);
     const useDateValid = /^\d{4}-\d{2}-\d{2}$/.test(useDateInput.value);
-    const carryoverInputs = [...carryoverList.querySelectorAll("[data-carryover]")];
-    const carryovers = carryoverInputs.map(parseCount);
+    const showcaseCounts = [...inventoryList.querySelectorAll("[data-showcase]")].map(parseCount);
+    const thawedBoxCounts = [...inventoryList.querySelectorAll("[data-thawed-boxes]")].map(parseCount);
+    const carryoverTotals = products.map((product, index) =>
+      showcaseCounts[index] + thawedBoxCounts[index] * product.boxSize
+    );
     const settingsValid = CakeCalculator.isValidProductSettings(products);
+    const countValuesValid = [...showcaseCounts, ...thawedBoxCounts].every((value) =>
+      value === null || (Number.isSafeInteger(value) && value >= 0)
+    );
+    const allCountsEntered = [...showcaseCounts, ...thawedBoxCounts].every((value) => value !== null);
+    const carryoverTotalsValid = !allCountsEntered || carryoverTotals.every(Number.isSafeInteger);
     const ready = Number.isFinite(startTimestamp) && useDateValid && settingsValid && !settingsDraftInvalid &&
-      carryovers.length === products.length && carryovers.every((value) => value !== null && Number.isSafeInteger(value));
+      showcaseCounts.length === products.length &&
+      thawedBoxCounts.length === products.length &&
+      countValuesValid && allCountsEntered && carryoverTotalsValid;
 
     if (!ready) {
       resultsList.replaceChildren();
       tableScrollHint.hidden = true;
-      resultsPlaceholder.textContent = settingsValid && !settingsDraftInvalid
-        ? "持ち越し数をすべて入力すると結果が表示されます。"
-        : "商品設定を確認してください。";
+      resultsPlaceholder.textContent = settingsValid && !settingsDraftInvalid && countValuesValid && carryoverTotalsValid
+        ? "各商品のショーケース内の個数と解凍済み箱数を入力すると結果が表示されます。"
+        : "商品設定または個数を確認してください。個数は0以上の整数で入力してください。";
       resultsPlaceholder.hidden = false;
       return;
     }
@@ -148,37 +173,45 @@
         <thead>
           <tr>
             <th scope="col">商品名</th>
-            <th scope="col">必要数</th>
-            <th scope="col">持ち越せる数</th>
-            <th scope="col">解凍する箱数・個数</th>
-            <th scope="col">解凍後の合計</th>
-            <th scope="col">必要数との差</th>
+            <th scope="col">解凍開始日時</th>
             <th scope="col">解凍完了予定</th>
             <th scope="col">実際の使用期限</th>
+            <th scope="col">追加で解凍</th>
+            <th scope="col">必要数</th>
+            <th scope="col">ショーケース内の個数</th>
+            <th scope="col">解凍済みの箱数</th>
+            <th scope="col">持ち越し合計</th>
+            <th scope="col">解凍後の合計</th>
+            <th scope="col">必要数との差</th>
             <th scope="col">確認事項</th>
           </tr>
         </thead>
         <tbody>
           ${products.map((product, index) => {
-      const result = CakeCalculator.calculateProduct(product, carryovers[index], dayType, startTimestamp);
+      const showcaseCount = showcaseCounts[index];
+      const thawedBoxes = thawedBoxCounts[index];
+      const result = CakeCalculator.calculateProduct(product, carryoverTotals[index], dayType, startTimestamp);
       const differenceClass = result.difference < 0 ? "shortage" : "surplus";
       const differenceText = result.difference < 0
         ? `${formatCount(Math.abs(result.difference))}個不足`
         : `${formatCount(result.difference)}個余り`;
       const noThaw = result.boxes === 0;
-      const completion = noThaw ? "—" : CakeCalculator.formatJstDateTime(result.completionTimestamp).replace(" ", "<br>");
-      const expiry = noThaw ? "—" : CakeCalculator.formatJstDateTime(result.expiryTimestamp).replace(" ", "<br>");
+      const completion = noThaw ? "解凍不要" : formatDisplayDateTime(result.completionTimestamp);
+      const expiry = noThaw ? "解凍不要" : formatDisplayDateTime(result.expiryTimestamp);
       const late = !noThaw && result.completionTimestamp > openingTimestamp;
       return `
         <tr>
           <th scope="row">${escapeHtml(product.name)}</th>
-          <td>${formatCount(result.need)}個</td>
-          <td>${formatCount(result.carryover)}個</td>
+          <td class="table-date table-date-start">${formatDisplayDateTime(startTimestamp)}</td>
+          <td class="table-date">${completion}</td>
+          <td class="table-date">${expiry}</td>
           <td class="table-boxes">${noThaw ? "解凍不要" : `${result.boxes}箱（${formatCount(result.thawedCount)}個）`}</td>
+          <td>${formatCount(result.need)}個</td>
+          <td>${formatCount(showcaseCount)}個</td>
+          <td>${formatCount(thawedBoxes)}箱</td>
+          <td>${formatCount(result.carryover)}個</td>
           <td>${formatCount(result.totalAfterThaw)}個</td>
           <td class="table-difference ${differenceClass}">${differenceText}</td>
-          <td>${completion}</td>
-          <td>${expiry}</td>
           <td>${late ? '<span class="table-warning">使う日の営業開始（6:00）までに解凍が完了しません</span>' : '<span class="table-ok">—</span>'}</td>
         </tr>
       `;
@@ -242,7 +275,7 @@
     renderResults();
   });
   holidayToggle.addEventListener("change", renderResults);
-  carryoverList.addEventListener("input", renderResults);
+  inventoryList.addEventListener("input", renderResults);
   settingsList.addEventListener("input", (event) => {
     if (event.target.closest("[data-setting]")) updateProductSettings();
   });
